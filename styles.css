@@ -224,8 +224,7 @@ h3.section::after { content: ""; flex: 1; height: 1px; background: var(--border)
 .stats b { display: block; font: 600 1.6rem/1.1 var(--serif); color: var(--accent); }
 .stats span { color: var(--muted); font-size: .8rem; }
 
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-@media (max-width: 700px) and (min-width: 521px) { .modes { grid-template-columns: 1fr 1fr; } }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .mode-card {
   display: flex; flex-direction: column; gap: 4px; padding: 16px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -362,6 +361,52 @@ body.split-mode main { max-width: none; padding: 0; }
 .vid-opt small { color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
 .vid-opt .row { margin: 4px 0 0; }
 .vid-opt input[type=url] { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 9px 11px; width: 100%; margin-top: 4px; }
+.vid-opt:has(input:disabled) { opacity: .55; cursor: default; }
+
+/* ---------- Mode oral : réglages, puis écran plein mains libres ---------- */
+.oral-setup { max-width: 640px; margin: 0 auto; }
+.oral-title { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; font: 600 1.5rem/1.2 var(--serif); }
+.oral-title .ico { color: var(--accent); }
+.oral-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .94rem; }
+.oral-field:last-child { border-bottom: 0; }
+.oral-field select { flex: none; max-width: 58%; }
+.oral-start { margin: 16px 0 12px; }
+.oral-start .btn.primary { flex: 1; }
+.oral-help { margin: 8px 0; }
+.oral-help ul { margin: 8px 0; padding-left: 1.2em; font-size: .92rem; }
+.oral-help li { margin: 4px 0; }
+
+body.oral-mode { overflow: hidden; }
+body.oral-mode .topbar { display: none; }
+body.oral-mode main { max-width: none; padding: 0; }
+.oral {
+  position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); -webkit-user-select: none; user-select: none;
+}
+.oral-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 22px; display: flex; flex-direction: column; cursor: pointer; }
+.oral-inner { margin: auto 0; width: 100%; max-width: 680px; align-self: center; }
+.oral-question { text-align: center; font: 600 clamp(1.5rem, 6vw, 2.3rem)/1.25 var(--serif); }
+.oral-inner .face-q { color: var(--accent); font: 600 1rem/1.3 var(--serif); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.oral-answer { font-size: 1.05rem; }
+.oral .md img { max-height: 30dvh; }
+.oral-note { margin: 0 12px 8px; padding: 8px 12px; border-radius: 8px; font-size: .85rem; background: color-mix(in srgb, var(--hard) 14%, transparent); }
+.oral-note .btn { min-height: 32px; padding: 4px 10px; margin-top: 6px; font-size: .85rem; }
+.oral-status {
+  flex: none; display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 0 12px 10px; padding: 12px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+}
+.oral-msg { min-width: 0; }
+.oral-msg b { display: block; font: 600 1.2rem/1.25 var(--serif); }
+.oral-msg small { display: block; margin-top: 2px; color: var(--muted); font-size: .9rem; }
+.oral-msg .oral-heard { color: var(--hard); font-size: .82rem; }
+.oral-ico { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--navy-soft); color: var(--accent); }
+.oral-ico .ico { width: 24px; height: 24px; }
+.oral-status[data-kind="listening"] { border-color: var(--gold); }
+.oral-status[data-kind="listening"] .oral-ico { background: var(--gold); color: var(--accent-text); animation: oralPulse 1.2s ease-in-out infinite; }
+@keyframes oralPulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--gold) 25%, transparent); } }
+.oral .rate { position: static; padding: 0 12px 10px; background: none; }
+.oral .split-hint { padding-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .oral-status[data-kind="listening"] .oral-ico { animation: none; } }
 
 /* Recherche globale */
 .search-launch {

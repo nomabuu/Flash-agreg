@@ -103,6 +103,8 @@ const ICON = {
   users: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.8.6 3 2.4 3 5.2"/>'),
   user: svg('<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/>'),
   spark: svg('<path d="M4 20L14 10"/><path d="M16 3l1 2.5L19.5 6.5 17 7.5 16 10l-1-2.5L12.5 6.5 15 5.5z"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'),
+  speaker: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
 };
 
 const settings = (() => { try { return JSON.parse(localStorage.getItem('fc-settings')) || {}; } catch { return {}; } })();
@@ -702,6 +704,12 @@ async function renderDeck(id) {
         <span>Écran partagé façon TikTok : les cartes en haut, une vidéo en boucle en bas. Glisse vers le haut pour la suivante.</span>
         <em>Révision légère, sans notation</em>
       </a>
+      <a class="mode-card ${off}" href="#/study/${id}/oral">
+        <span class="mode-icon">${ICON.speaker}</span>
+        <b>Mode oral</b>
+        <span>Mains libres : l’appli lit les cartes à voix haute, tu réponds « retourne », « suivante »… Pratique en voiture.</span>
+        <em>Commandes vocales ou podcast</em>
+      </a>
     </div>
     <div class="options">
       <label class="switch"><input type="checkbox" data-setting="typing" ${settings.typing ? 'checked' : ''}><span>Taper ma réponse avant de retourner la carte</span></label>
@@ -922,23 +930,32 @@ async function startStudy(id, mode) {
   const deck = await getDeck(id);
   if (!deck) return go('#/');
   state.deck = deck;
+  const folder = deck.folderId ? await getFolder(deck.folderId) : null;
+  state.canEdit = canEditDeck(deck, folder);
+  setHeader(deck.name, `#/deck/${id}`);
+  // Mode oral : écran de réglages d'abord, la séance démarre au toucher de « Démarrer » (voice.js)
+  if (mode === 'oral') {
+    if (typeof renderOral !== 'function') { toast('Mode oral indisponible : recharge l’appli pour terminer la mise à jour'); return go(`#/deck/${id}`); }
+    state.session = { deckId: id, oral: true, setup: true };
+    return renderOral();
+  }
   // Mode vidéo = Parcourir dans un écran partagé (sans saisie de réponse)
   let split = mode === 'video';
   if (split) mode = 'browse';
   if (split && typeof renderSplit !== 'function') { split = false; toast('Mode vidéo indisponible : recharge l’appli pour terminer la mise à jour'); }
-  const base = { deckId: id, mode, split, flipped: false, typed: '', reverse: !!settings.reverse, typing: !split && !!settings.typing };
+  state.session = newSession(deck, mode, { split, typing: !split && !!settings.typing });
+  renderStudy();
+}
+// Cartes d'une séance : toutes dans l'ordre (browse) ou celles à réviser, mélangées (due)
+function newSession(deck, mode, extra = {}) {
+  const base = { deckId: deck.id, mode, flipped: false, typed: '', reverse: !!settings.reverse, typing: false, ...extra };
   if (mode === 'browse') {
     const order = deck.cards.map(c => c.id);
-    state.session = { ...base, order: settings.shuffle ? shuffle(order) : order, index: 0 };
-  } else {
-    const now = Date.now();
-    const pool = deck.cards.filter(c => isDue(c, now));
-    state.session = { ...base, queue: shuffle(pool.map(c => c.id)), total: pool.length, done: 0, again: 0 };
+    return { ...base, order: settings.shuffle ? shuffle(order) : order, index: 0 };
   }
-  const folder = deck.folderId ? await getFolder(deck.folderId) : null;
-  state.canEdit = canEditDeck(deck, folder);
-  setHeader(deck.name, `#/deck/${id}`);
-  renderStudy();
+  const now = Date.now();
+  const pool = deck.cards.filter(c => isDue(c, now));
+  return { ...base, queue: shuffle(pool.map(c => c.id)), total: pool.length, done: 0, again: 0 };
 }
 
 // Modifier la carte affichée sans quitter la révision
@@ -991,6 +1008,7 @@ function currentCard(s) {
 
 function renderStudy(anim = '') {
   const s = state.session, deck = state.deck;
+  if (s.oral) return renderOral(anim);
   if (s.split) return renderSplit(anim);
   const pending = s.mode === 'browse' ? s.order : s.queue;
   if (!pending.length || s.finished) return renderStudyEnd();
@@ -1580,6 +1598,7 @@ const actions = {
   'split-next': () => move(1),
   'split-prev': () => move(-1),
   'video-source': () => openVideoPicker(),
+  oral: el => oralAction(el.dataset.cmd),
   'toggle-auto': () => {
     if (!settings.autoAdvance) settings.autoAdvance = true;
     else {
@@ -1617,6 +1636,7 @@ document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (!$('#lightbox').hidden) { if (e.key === 'Escape') $('#lightbox').hidden = true; return; }
   const s = state.session;
+  if (s.oral) return oralKey(e);
   if (e.key === ' ' || e.key === 'Enter') {
     if (/^(BUTTON|A)$/.test(e.target.tagName)) return; // le bouton focalisé gère déjà la touche
     e.preventDefault(); flip();
@@ -1634,13 +1654,14 @@ document.addEventListener('keydown', e => {
 async function route() {
   closeModal();
   if (typeof teardownSplit === 'function') teardownSplit(); // video.js absent si mise à jour partielle
+  if (typeof teardownOral === 'function') teardownOral();
   $('#lightbox').hidden = true;
   const [, view, id, mode] = (location.hash.slice(1) || '/').split('/');
   try {
     if (view === 'deck' && id) { state.session = null; return await renderDeck(id); }
     if (view === 'folder' && id) { state.session = null; return await renderFolder(id); }
     if (view === 'search') { state.session = null; return await renderSearch(); }
-    if (view === 'study' && id) return await startStudy(id, mode === 'video' ? 'video' : mode === 'browse' || mode === 'all' ? 'browse' : 'due');
+    if (view === 'study' && id) return await startStudy(id, mode === 'video' || mode === 'oral' ? mode : mode === 'browse' || mode === 'all' ? 'browse' : 'due');
     state.session = null;
     await renderHome();
   } catch (e) {
